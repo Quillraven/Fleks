@@ -273,11 +273,15 @@ internal class ComponentTypeRetirementTest {
     @Test
     fun retireOneShotType() {
         val world = configureWorld { oneShotComponents(RetiredComponent, OneShotComponent) }
+        val oneShotFamily = world.oneShotComponentSystem!!.family
         world.entity { it += RetiredComponent() }
 
         world.retireComponentTypes(RetiredComponent)
 
-        assertTrue(RetiredComponent in world.componentTypesInUse(), "the one-shot family is kept with its types")
+        // the retired type is no longer one-shot, so the one-shot family that uses it is removed
+        // like any other family, although only one of its types is retired
+        assertFalse(oneShotFamily in world.allFamilies)
+        assertEquals(listOf<UniqueId<*>>(OneShotComponent), world.componentTypesInUse())
         // remaining one-shot types are still removed
         val entity = world.entity { it += OneShotComponent() }
         world.update(1f)
@@ -296,17 +300,18 @@ internal class ComponentTypeRetirementTest {
     }
 
     @Test
-    fun keepOneShotFamilyWhenAllItsTypesAreRetired() {
+    fun retireLastOneShotType() {
         val world = configureWorld { oneShotComponents(RetiredComponent) }
         world.entity { it += RetiredComponent() }
 
         world.retireComponentTypes(RetiredComponent)
 
-        assertTrue(RetiredComponent in world.componentTypesInUse(), "the one-shot family is kept with its types")
-        // the one-shot type is still removed when it gets used again
+        assertNull(world.oneShotComponentSystem)
+        assertTrue(world.componentTypesInUse().isEmpty())
+        // the retired type is no longer one-shot when it gets used again
         val entity = world.entity { it += RetiredComponent() }
         world.update(1f)
-        with(world) { assertFalse(entity has RetiredComponent) }
+        with(world) { assertTrue(entity has RetiredComponent) }
     }
 
     @Test

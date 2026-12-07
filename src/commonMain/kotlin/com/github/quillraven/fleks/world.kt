@@ -102,7 +102,7 @@ class World internal constructor(
      */
     private val familyTypeCache = mutableMapOf<Int, UniqueId<*>>()
 
-    // optional system that automatically removes components/tags registered in the WorldConfiguration
+    // optional system that automatically removes components/tags registered via addOneShotComponents
     internal var oneShotComponentSystem: OneShotComponentSystem? = null
 
     init {
@@ -280,6 +280,39 @@ class World internal constructor(
      * Removes the [system] of the world's [systems].
      */
     operator fun minusAssign(system: IntervalSystem) = remove(system)
+
+    /**
+     * Registers the given [components][Component]/[tags][EntityTag] as
+     * one-shot, meaning that they are automatically removed from an [entity][Entity]
+     * at the end of [update].
+     *
+     * Types that are already one-shot are ignored, i.e. a type stays one-shot until it is passed
+     * to [removeOneShotComponents] or [retireComponentTypes] once.
+     */
+    fun addOneShotComponents(vararg types: UniqueId<*>) {
+        val oneShotTypes = oneShotComponentSystem?.types.orEmpty()
+        val addedTypes = types.distinctBy { it.id }.filter { type -> oneShotTypes.none { it.id == type.id } }
+        if (addedTypes.isNotEmpty()) {
+            oneShotComponentSystem = OneShotComponentSystem((oneShotTypes + addedTypes).toTypedArray(), this)
+        }
+    }
+
+    /**
+     * Unregisters the given one-shot [components][Component]/[tags][EntityTag]
+     * that were registered via [addOneShotComponents] or [WorldConfiguration.oneShotComponents].
+     * They are no longer removed at the end of [update]. Types that are not one-shot are ignored.
+     */
+    fun removeOneShotComponents(vararg types: UniqueId<*>) {
+        val oneShotTypes = oneShotComponentSystem?.types ?: return
+        val remainingTypes = oneShotTypes.filter { type -> types.none { it.id == type.id } }
+        if (remainingTypes.size == oneShotTypes.size) {
+            return
+        }
+        oneShotComponentSystem = when {
+            remainingTypes.isEmpty() -> null
+            else -> OneShotComponentSystem(remainingTypes.toTypedArray(), this)
+        }
+    }
 
     /**
      * Sets the [hook] as an [EntityService.addHook].
@@ -523,6 +556,7 @@ class World internal constructor(
      * A [Family] that uses a retired type is removed together with its hooks and must not be used anymore.
      * A family that a [system][IteratingSystem] still iterates is kept and its types stay listed by
      * [componentTypesInUse], so that a later call removes it once the system is removed.
+     * A retired type is no longer [one-shot][addOneShotComponents].
      *
      * @throws FleksRetireComponentTypesException if a family iteration is in process
      * or if an [entity][Entity] gets created or configured.
@@ -539,9 +573,11 @@ class World internal constructor(
         }
         val retiredMask = BitArray(64).apply { types.forEach { set(it.id) } }
 
+        // unregister retired one-shot types, so that the family of the previous one-shot system gets removed below
+        removeOneShotComponents(*types.toTypedArray())
+
         // remove the families that use a retired type first, so that none of their hooks run
-        val iterated = systems.mapNotNull { (it as? IteratingSystem)?.family } +
-            listOfNotNull(oneShotComponentSystem?.family)
+        val iterated = systems.mapNotNull { (it as? IteratingSystem)?.family }
         val reclaimed = allFamilies.filter { family -> family.usesAny(retiredMask) && iterated.none { it === family } }
         if (reclaimed.isNotEmpty()) {
             allFamilies = allFamilies.filter { family -> reclaimed.none { it === family } }.toTypedArray()

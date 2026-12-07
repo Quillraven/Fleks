@@ -158,9 +158,10 @@ class WorldConfiguration(@PublishedApi internal val world: World) {
      * Registers the given [components][Component]/[tags][EntityTag] as
      * one-shot, meaning that they are automatically removed from an [entity][Entity]
      * at the end of [World.update].
+     * Refer to [World.addOneShotComponents] for details.
      */
     fun oneShotComponents(vararg types: UniqueId<*>) {
-        world.oneShotComponentSystem = OneShotComponentSystem(types, world)
+        world.addOneShotComponents(*types)
     }
 
     /**
