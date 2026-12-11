@@ -27,7 +27,12 @@ class FleksSnapshotException(reason: String) : FleksException("Cannot load snaps
 class FleksRetireComponentTypesException(reason: String) : FleksException("Cannot retire component types: $reason!")
 
 class FleksSystemFamilyReclaimedException(system: KClass<*>) :
-    FleksException("System '${system.simpleName}' cannot be added again because retireComponentTypes removed its family.")
+    FleksException("System '${system.simpleName}' cannot be added again because retireComponentTypes or releaseFamily removed its family.")
+
+class FleksReleaseFamilyException(reason: String) : FleksException("Cannot release family: $reason!")
+
+class FleksFamilyReleasedException :
+    FleksException("Family was released via World.releaseFamily and must not be used anymore.")
 
 class FleksNoSuchInjectableException(name: String) :
     FleksException("There is no injectable with name $name registered! Make sure to define 'injectables' before your 'systems' in the WorldConfiguration.")

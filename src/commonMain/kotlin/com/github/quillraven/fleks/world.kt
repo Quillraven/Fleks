@@ -231,7 +231,7 @@ class World internal constructor(
      * Adds the [system] to the world's [systems] at the given [index].
      *
      * @throws FleksSystemAlreadyAddedException if the system was already added before.
-     * @throws FleksSystemFamilyReclaimedException if [retireComponentTypes] removed the family of the system.
+     * @throws FleksSystemFamilyReclaimedException if [retireComponentTypes] or [releaseFamily] removed the family of the system.
      */
     fun add(index: Int, system: IntervalSystem) {
         if (systems.any { it::class == system::class }) {
@@ -253,7 +253,7 @@ class World internal constructor(
      * Adds the [system] to the world's [systems].
      *
      * @throws FleksSystemAlreadyAddedException if the system was already added before.
-     * @throws FleksSystemFamilyReclaimedException if [retireComponentTypes] removed the family of the system.
+     * @throws FleksSystemFamilyReclaimedException if [retireComponentTypes] or [releaseFamily] removed the family of the system.
      */
     fun add(system: IntervalSystem) = add(systems.size, system)
 
@@ -261,12 +261,13 @@ class World internal constructor(
      * Adds the [system] to the world's [systems].
      *
      * @throws FleksSystemAlreadyAddedException if the system was already added before.
-     * @throws FleksSystemFamilyReclaimedException if [retireComponentTypes] removed the family of the system.
+     * @throws FleksSystemFamilyReclaimedException if [retireComponentTypes] or [releaseFamily] removed the family of the system.
      */
     operator fun plusAssign(system: IntervalSystem) = add(system)
 
     /**
      * Removes the [system] of the world's [systems].
+     * The family of an [IteratingSystem] stays part of the world. Use [releaseFamily] to remove it.
      */
     fun remove(system: IntervalSystem) {
         mutableSystems.remove(system)
@@ -544,14 +545,7 @@ class World internal constructor(
             listOfNotNull(oneShotComponentSystem?.family)
         val reclaimed = allFamilies.filter { family -> family.usesAny(retiredMask) && iterated.none { it === family } }
         if (reclaimed.isNotEmpty()) {
-            allFamilies = allFamilies.filter { family -> reclaimed.none { it === family } }.toTypedArray()
-            reclaimed.forEach { family ->
-                worldCfgFamilyAddHooks.remove(family)
-                worldCfgFamilyRemoveHooks.remove(family)
-                family.addHook = null
-                family.removeHook = null
-                family.activeEntities.clear()
-            }
+            detachFamilies(reclaimed)
         }
 
         // remove the retired types from any entity and update the remaining families like configure does
@@ -584,6 +578,53 @@ class World internal constructor(
             if (allFamilies.none { it.uses(type.id) }) {
                 familyTypeCache.remove(type.id)
             }
+        }
+    }
+
+    /**
+     * Removes the given [family] from the world, so that it no longer gets updated when
+     * [entities][Entity] are created, configured or removed. Its [hooks][FamilyHook] are removed as well.
+     *
+     * Use it for families that are no longer needed, e.g. after removing the [system][IteratingSystem]
+     * that iterated over it. Families are never released automatically because they are shared
+     * and can be stored in user code.
+     *
+     * A released family must not be used anymore. Iterating it or accessing its [entities][Family.entities]
+     * throws a [FleksFamilyReleasedException]. A later call to [family] with the same definition creates a new family.
+     * Releasing an already released family does nothing.
+     *
+     * @throws FleksReleaseFamilyException if a family iteration is in process
+     * or if a [system][IteratingSystem] of the world still iterates over the [family].
+     */
+    fun releaseFamily(family: Family) {
+        if (entityService.delayRemoval) {
+            throw FleksReleaseFamilyException("a family iteration is in process")
+        }
+        if (systems.any { it is IteratingSystem && it.family === family } || oneShotComponentSystem?.family === family) {
+            throw FleksReleaseFamilyException("a system still iterates over it")
+        }
+        if (family.released || allFamilies.none { it === family }) {
+            return
+        }
+
+        detachFamilies(listOf(family))
+        family.released = true
+
+        // a type of the released family stays listed only if another family still uses it
+        familyTypeCache.keys.removeAll { id -> family.uses(id) && allFamilies.none { it.uses(id) } }
+    }
+
+    /**
+     * Removes the given [families] from [allFamilies] together with their hooks and entities.
+     */
+    private fun detachFamilies(families: List<Family>) {
+        allFamilies = allFamilies.filter { family -> families.none { it === family } }.toTypedArray()
+        families.forEach { family ->
+            worldCfgFamilyAddHooks.remove(family)
+            worldCfgFamilyRemoveHooks.remove(family)
+            family.addHook = null
+            family.removeHook = null
+            family.activeEntities.clear()
         }
     }
 
