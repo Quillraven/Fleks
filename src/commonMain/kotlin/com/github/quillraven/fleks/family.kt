@@ -141,6 +141,12 @@ data class Family(
     internal var lastIterationVersion = -1
 
     /**
+     * Returns true if the family was removed via [World.releaseFamily] and must not be used anymore.
+     */
+    @PublishedApi
+    internal var released = false
+
+    /**
      * Returns the [entities][Entity] that belong to this family.
      * Be aware that the returned bag is the snapshot used for the current iteration and is not
      * updated while a family iteration is in progress. When no iteration is in progress, then
@@ -148,10 +154,15 @@ data class Family(
      *
      * It is typed as a [MutableEntityBag] so that the various inline delegation functions of
      * this family can keep their inline lambda parameters.
+     *
+     * @throws FleksFamilyReleasedException if the family was released via [World.releaseFamily].
      */
     @PublishedApi
     internal val iterationEntities: MutableEntityBag
-        get() = if (isIterating) snapshotEntities else activeEntities.dense
+        get() {
+            if (released) throw FleksFamilyReleasedException()
+            return if (isIterating) snapshotEntities else activeEntities.dense
+        }
 
     /**
      * Returns the [entities][Entity] that belong to this family.
@@ -227,8 +238,12 @@ data class Family(
      *
      * To avoid these kinds of issues, entity removals are delayed until the end of the iteration. This also means
      * that a removed entity of this family will still be part of the [action] for the current iteration.
+     *
+     * @throws FleksFamilyReleasedException if the family was released via [World.releaseFamily].
      */
     inline fun forEach(crossinline action: Family.(Entity) -> Unit) {
+        if (released) throw FleksFamilyReleasedException()
+
         // Refresh the iteration snapshot only if the family changed since the last iteration.
         // During an iteration (e.g. a nested iteration of this family) the snapshot is reused
         // to guarantee a stable iteration. Check the 'snapshotEntities' documentation for more details.

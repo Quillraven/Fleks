@@ -110,12 +110,13 @@ project.
 ## Compatibility
 
 Compiler plugins use the internal API of the Kotlin compiler that can change with every Kotlin version. Therefore, a
-plugin version is built against exactly one Kotlin version. Use that Kotlin version in your project.
+plugin version is built against exactly one Kotlin version. Use that Kotlin version, or one that was also tested with
+the plugin, in your project.
 Using a different version can fail with errors like a `NoSuchMethodError` during compilation.
 
-| Plugin | Kotlin | Fleks   |
-|--------|--------|---------|
-| 0.1.3  | 2.4.21 | 2.16+   |
+| Plugin | Kotlin (built against) | Kotlin (also tested) | Fleks   |
+|--------|------------------------|----------------------|---------|
+| 0.1.3  | 2.4.21                 | 2.5.0                | 2.16+   |
 
 The plugin has its own version which is independent of the Fleks version. A new plugin version is released when the
 plugin changes or when it needs to support a new Kotlin version.

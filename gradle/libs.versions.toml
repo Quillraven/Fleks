@@ -1,12 +1,12 @@
 [versions]
 
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinxSerialization = "1.13.0"
-kotlinDokka = "2.3.0"
+kotlinDokka = "2.3.1"
 kotlinxBenchmark = "0.5.0"
 mavenPublishPlugin = "0.37.0"
 kotlinxAtomic = "0.33.0"
-kctfork = "0.14.0" # kotlin compiler test library
+kctfork = "0.16.0" # kotlin compiler test library
 
 [libraries]
 
