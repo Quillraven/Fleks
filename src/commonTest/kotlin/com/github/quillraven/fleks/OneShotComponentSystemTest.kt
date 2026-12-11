@@ -1,6 +1,8 @@
 package com.github.quillraven.fleks
 
+import com.github.quillraven.fleks.World.Companion.family
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -25,6 +27,11 @@ private class OneShotAddingSystem : IntervalSystem() {
     override fun onTick() {
         world.addOneShotComponents(OneShotComp)
     }
+}
+
+// iterates the same family as a one-shot system for OneShotComp
+private class OneShotCompSystem : IteratingSystem(family { any(OneShotComp) }) {
+    override fun onTickEntity(entity: Entity) = Unit
 }
 
 internal class OneShotComponentSystemTest {
@@ -221,5 +228,81 @@ internal class OneShotComponentSystemTest {
 
             assertTrue { entity has OneShotComp }
         }
+    }
+
+    @Test
+    fun addingOneShotsShouldReleasePreviousFamily() {
+        val world = configureWorld {
+            oneShotComponents(OneShotComp)
+        }
+        val previousFamily = world.oneShotComponentSystem!!.family
+
+        world.addOneShotComponents(OneShotTag)
+
+        assertFalse(previousFamily in world.allFamilies)
+        assertTrue(previousFamily.released)
+        assertTrue(world.oneShotComponentSystem!!.family in world.allFamilies)
+    }
+
+    @Test
+    fun removingOneShotsShouldReleasePreviousFamily() {
+        val world = configureWorld {
+            oneShotComponents(OneShotComp, OneShotTag)
+        }
+        val previousFamily = world.oneShotComponentSystem!!.family
+
+        world.removeOneShotComponents(OneShotComp)
+
+        assertFalse(previousFamily in world.allFamilies)
+        assertFalse(OneShotComp in world.componentTypesInUse())
+        assertTrue(OneShotTag in world.componentTypesInUse())
+    }
+
+    @Test
+    fun removingAllOneShotsShouldReleasePreviousFamily() {
+        val world = configureWorld {
+            oneShotComponents(OneShotComp)
+        }
+        val previousFamily = world.oneShotComponentSystem!!.family
+
+        world.removeOneShotComponents(OneShotComp)
+
+        assertFalse(previousFamily in world.allFamilies)
+        assertTrue(world.componentTypesInUse().isEmpty())
+    }
+
+    @Test
+    fun previousFamilyIteratedBySystemShouldBeKept() {
+        val world = configureWorld {
+            oneShotComponents(OneShotComp)
+            systems {
+                add(OneShotCompSystem())
+            }
+        }
+        val previousFamily = world.oneShotComponentSystem!!.family
+        assertSame(world.system<OneShotCompSystem>().family, previousFamily)
+
+        world.addOneShotComponents(OneShotTag)
+
+        assertTrue(previousFamily in world.allFamilies)
+        assertFalse(previousFamily.released)
+    }
+
+    @Test
+    fun cannotChangeOneShotsDuringFamilyIteration() {
+        val world = configureWorld {
+            oneShotComponents(OneShotComp)
+        }
+        val family = world.family { any(NormalComp) }
+        world.entity { it += NormalComp() }
+        val oneShotSystem = world.oneShotComponentSystem
+
+        family.forEach {
+            assertFailsWith<FleksReleaseFamilyException> { world.addOneShotComponents(OneShotTag) }
+            assertFailsWith<FleksReleaseFamilyException> { world.removeOneShotComponents(OneShotComp) }
+        }
+
+        assertSame(oneShotSystem, world.oneShotComponentSystem)
+        assertTrue(oneShotSystem!!.family in world.allFamilies)
     }
 }

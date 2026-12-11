@@ -289,12 +289,14 @@ class World internal constructor(
      *
      * Types that are already one-shot are ignored, i.e. a type stays one-shot until it is passed
      * to [removeOneShotComponents] or [retireComponentTypes] once.
+     *
+     * @throws FleksReleaseFamilyException if a family iteration is in process.
      */
     fun addOneShotComponents(vararg types: UniqueId<*>) {
         val oneShotTypes = oneShotComponentSystem?.types.orEmpty()
         val addedTypes = types.distinctBy { it.id }.filter { type -> oneShotTypes.none { it.id == type.id } }
         if (addedTypes.isNotEmpty()) {
-            oneShotComponentSystem = OneShotComponentSystem((oneShotTypes + addedTypes).toTypedArray(), this)
+            replaceOneShotComponentSystem(oneShotTypes + addedTypes)
         }
     }
 
@@ -302,16 +304,29 @@ class World internal constructor(
      * Unregisters the given one-shot [components][Component]/[tags][EntityTag]
      * that were registered via [addOneShotComponents] or [WorldConfiguration.oneShotComponents].
      * They are no longer removed at the end of [update]. Types that are not one-shot are ignored.
+     *
+     * @throws FleksReleaseFamilyException if a family iteration is in process.
      */
     fun removeOneShotComponents(vararg types: UniqueId<*>) {
         val oneShotTypes = oneShotComponentSystem?.types ?: return
         val remainingTypes = oneShotTypes.filter { type -> types.none { it.id == type.id } }
-        if (remainingTypes.size == oneShotTypes.size) {
-            return
+        if (remainingTypes.size != oneShotTypes.size) {
+            replaceOneShotComponentSystem(remainingTypes)
         }
-        oneShotComponentSystem = when {
-            remainingTypes.isEmpty() -> null
-            else -> OneShotComponentSystem(remainingTypes.toTypedArray(), this)
+    }
+
+    /**
+     * Replaces the [oneShotComponentSystem] with one for the given [types] and [releases][releaseFamily]
+     * the family of the previous one, unless a [system][IteratingSystem] still iterates over it.
+     */
+    private fun replaceOneShotComponentSystem(types: List<UniqueId<*>>) {
+        if (entityService.delayRemoval) {
+            throw FleksReleaseFamilyException("a family iteration is in process")
+        }
+        val previousFamily = oneShotComponentSystem?.family
+        oneShotComponentSystem = if (types.isEmpty()) null else OneShotComponentSystem(types.toTypedArray(), this)
+        if (previousFamily != null && systems.none { it is IteratingSystem && it.family === previousFamily }) {
+            releaseFamily(previousFamily)
         }
     }
 
